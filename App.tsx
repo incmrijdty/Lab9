@@ -51,7 +51,6 @@ export default function Index() {
   const [unlocked, setUnlocked] = useState(false);
   const [dialog, setDialog] = useState<GameDialog | null>(null);
   const sequenceRef = useRef<number[]>([]);
-  const failedGestureRef = useRef(false);
   const code = LOCK_CODES[codeIndex];
 
   const showDialog = (title: string, message: string, variant: DialogVariant = 'info') => {
@@ -66,20 +65,18 @@ export default function Index() {
   const startNewGame = () => {
     const offset = Math.floor(Math.random() * (LOCK_CODES.length - 1)) + 1;
     setCodeIndex((currentIndex) => (currentIndex + offset) % LOCK_CODES.length);
-    failedGestureRef.current = false;
     resetSequence();
     setUnlocked(false);
   };
 
   const failAttempt = () => {
-    failedGestureRef.current = true;
     resetSequence();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     showDialog('Mechanizm zablokowany', 'To nie ten wzór. Spróbuj ponownie od początku.', 'error');
   };
 
   const addPointAt = (x: number, y: number) => {
-    if (failedGestureRef.current || unlocked || !boardSize.width || !boardSize.height) return;
+    if (unlocked || !boardSize.width || !boardSize.height) return;
 
     const pointIndex = POINTS.findIndex((point) => {
       const dx = (x - (point.x / 100) * boardSize.width) / boardSize.width / 0.095;
@@ -103,15 +100,14 @@ export default function Index() {
     Haptics.selectionAsync();
   };
 
-  const traceGesture = Gesture.Pan()
+  const panGesture = Gesture.Pan()
     .runOnJS(true)
+    .activateAfterLongPress(220)
     .minDistance(0)
     .onBegin((event) => addPointAt(event.x, event.y))
     .onUpdate((event) => addPointAt(event.x, event.y))
     .onEnd(() => {
-      if (failedGestureRef.current) {
-        failedGestureRef.current = false;
-      } else if (sequenceRef.current.length > 0 && sequenceRef.current.length < code.length) {
+      if (sequenceRef.current.length > 0 && sequenceRef.current.length < code.length) {
         resetSequence();
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         showDialog(
@@ -121,6 +117,8 @@ export default function Index() {
         );
       }
     });
+
+  const traceGesture = panGesture;
 
   const turnKeyGesture = Gesture.LongPress()
     .runOnJS(true)
@@ -188,7 +186,7 @@ export default function Index() {
           <View style={styles.lockCard}>
             <Text style={styles.sectionTitle}>Wzór zamka</Text>
             <Text style={styles.instruction}>
-              Przesuń palcem: {code.map((point) => point + 1).join(' → ')}
+              Przytrzymaj punkt {code[0] + 1} i przeciągnij: {code.map((point) => point + 1).join(' → ')}
             </Text>
 
             <GestureDetector gesture={traceGesture}>
